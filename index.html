@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>말랑스페인어</title>
+<meta name="theme-color" content="#FBF6EE" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1E1813" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="말랑스페인어">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root { --paper:#FBF6EE; --sheet:#FFFFFF; --line:#EADFCD; --ink:#2E2019; --ink3:#7A6656; --terra:#B5482E; --on:#FFFFFF; color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper:#1E1813; --sheet:#2A221C; --line:#3B3027; --ink:#F3EAE0; --ink3:#B3A08E; --terra:#E07A5F; --on:#1E1813; color-scheme: dark; }
+  }
+  html, body { margin:0; background:var(--paper); color:var(--ink); }
+  body { font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif; line-height:1.6; }
+  .wrap { max-width:420px; margin:0 auto; padding:56px 24px; }
+  h1 { font-size:22px; margin:0 0 4px; font-weight:700; }
+  h1 span { color:var(--terra); }
+  p { margin:0 0 20px; color:var(--ink3); font-size:15px; }
+  label { display:block; font-size:14px; margin-bottom:8px; }
+  input { box-sizing:border-box; width:100%; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--sheet); color:var(--ink); font-size:16px; }
+  input:focus-visible, button:focus-visible { outline:2px solid var(--terra); outline-offset:2px; }
+  button { margin-top:12px; width:100%; padding:14px; border:0; border-radius:12px; background:var(--terra); color:var(--on); font-size:16px; font-weight:700; cursor:pointer; }
+  .msg { min-height:24px; margin-top:12px; font-size:14px; color:var(--terra); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wait"><p>여는 중…</p></div>
+<div class="wrap" id="lock" hidden>
+  <h1>말랑<span>Español</span></h1>
+  <p>받은 링크로 열어 주세요. 링크를 아래에 붙여 넣어도 돼요.</p>
+  <p>홈 화면에 추가한 뒤 처음 열 때도 여기에 링크를 한 번 붙여 넣어 주세요.</p>
+  <form id="f">
+    <label for="k">받은 링크</label>
+    <input id="k" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…#k=…">
+    <button type="submit">열기</button>
+  </form>
+  <div class="msg" id="msg" role="status"></div>
+</div>
+<script>
+(() => {
+  const STORE = 'lock:malangsp';
+  const $ = (id) => document.getElementById(id);
+  const showLock = (msg) => { $('wait').hidden = true; $('lock').hidden = false; $('msg').textContent = msg || ''; };
+  const keyFrom = (s) => { const m = /(?:#|&|^)k=([A-Za-z0-9_-]{22})/.exec(s.trim()); return m ? m[1] : (/^[A-Za-z0-9_-]{22}$/.test(s.trim()) ? s.trim() : ''); };
+  const unb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+  // 주소창의 #k= 를 기기에 저장하고 주소창에서는 지운다
+  const fromHash = keyFrom(location.hash.slice(1));
+  if (fromHash) {
+    try { localStorage.setItem(STORE, fromHash); } catch (e) {}
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  let key = fromHash;
+  try { key = key || localStorage.getItem(STORE) || ''; } catch (e) {}
+
+  $('f').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const k = keyFrom($('k').value);
+    if (!k) return showLock('링크 끝의 #k= 부분이 보이지 않아요. 받은 링크를 통째로 붙여 넣어 주세요.');
+    try { localStorage.setItem(STORE, k); } catch (e) {}
+    $('msg').textContent = '여는 중…';
+    open(k);
+  });
+
+  if (!key) return showLock();
+  open(key);
+
+  async function open(key) {
+    let lock;
+    try { lock = await (await fetch('site.lock', { cache: 'no-cache' })).json(); }
+    catch (e) { return showLock('인터넷에 연결된 상태에서 한 번 열어 주세요.'); }
+    let pt, files;
+    try {
+      const ck = await crypto.subtle.importKey('raw', unb64u(key), 'AES-GCM', false, ['decrypt']);
+      pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64u(lock.iv) }, ck, unb64u(lock.ct));
+    } catch (e) {
+      // 열쇠가 틀렸을 때만 지운다
+      try { localStorage.removeItem(STORE); } catch (e2) {}
+      return showLock('링크가 맞지 않아요. 받은 링크를 다시 확인해 주세요.');
+    }
+    const OLD = '이 브라우저에서는 열 수 없어요. 아이폰은 iOS 16.4 이상으로 업데이트하거나, 최신 크롬·사파리로 열어 주세요.';
+    if (typeof DecompressionStream === 'undefined') return showLock(OLD);
+    try {
+      files = JSON.parse(await new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    } catch (e) { return showLock(OLD); }
+    const url = (body, type) => URL.createObjectURL(new Blob([body], { type }));
+    let html = files['index.html'];
+    html = html.replace(/href="(css\/[^"]+)"/g, (m, p) => files[p] != null ? `href="${url(files[p], 'text/css')}"` : m);
+    html = html.replace(/src="(js\/[^"]+)"/g, (m, p) => files[p] != null ? `src="${url(files[p], 'text/javascript')}"` : m);
+    // 카드 데이터는 앱보다 먼저 실행되는 스크립트로 넘긴다
+    const data = url('window.__CARDS_JSON=' + JSON.stringify(files['data/cards.json'] || '') + ';', 'text/javascript');
+    html = html.replace('<script defer', `<script defer src="${data}"><\/script>\n<script defer`);
+    html = html.replace('</head>', '<meta name="robots" content="noindex, nofollow">\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icons/icon-192.png">\n<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">\n</head>');
+    document.open(); document.write(html); document.close();
+  }
+})();
+</script>
+</body>
+</html>
